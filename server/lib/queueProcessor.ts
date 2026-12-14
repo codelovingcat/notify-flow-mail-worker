@@ -12,6 +12,7 @@ export interface QueueStore {
   remainingQuota(limit: number): Promise<number>
   claim(item: EmailQueueItem, retryLimit: number): Promise<ClaimedJob | null>
   template(code: string): Promise<EmailTemplate | null>
+  prepareTaskLink?(job: ClaimedJob, html: string): Promise<string>
   finish(job: ClaimedJob, outcome: Exclude<QueueOutcome, 'skipped'>, reason?: string, messageId?: string): Promise<void>
   log(job: ClaimedJob, outcome: QueueOutcome, reason?: string, messageId?: string): Promise<void>
 }
@@ -44,12 +45,15 @@ export function createQueueProcessor(store: QueueStore, deliver: Deliver, checkC
         return settle(job, 'failed', 'Invalid CC data')
       }
       const rendered = renderQueueTemplate(template, job.template_params)
+      const scoped = !!store.prepareTaskLink && ['portal_task_assigned','portal_task_reminder','portal_task_overdue'].includes(job.template_code)
+      if (scoped && (cc.length || template.brevo_template_id != null)) return settle(job, 'failed', 'Direct task links require a single recipient and local template')
+      const html = scoped ? await store.prepareTaskLink!(job, rendered.html) : rendered.html
       payload = {
         sender: { email: settings.sender_email, name: settings.sender_name },
         to: [{ email: job.recipient_email, name: job.recipient_name ?? undefined }],
         cc: cc.length ? cc.map(v => ({ email: v.email, name: typeof v.name === 'string' ? v.name : undefined })) : undefined,
         subject: rendered.subject,
-        htmlContent: wrapWithEmailLayout(rendered.html, settings),
+        htmlContent: wrapWithEmailLayout(html, settings),
         templateId: template.brevo_template_id ?? undefined,
         params: template.brevo_template_id ? job.template_params : undefined,
       }

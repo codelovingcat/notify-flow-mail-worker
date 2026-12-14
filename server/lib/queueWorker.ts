@@ -5,11 +5,17 @@ import { checkBrevoConnection } from './brevoConnection'
 import { sendEmail } from './brevo'
 import { createQueueProcessor, type QueueStore } from './queueProcessor'
 import { isPortalTemplate } from './templateContract'
+import { addScopedTaskLink } from './scopedTaskLink'
 import { retryDelayMs } from './deliveryState'
 import type { EmailQueueItem, EmailTemplate } from '../../src/lib/types'
 
 const store: QueueStore = {
   settings: () => loadEmailSettings(supabase),
+  ...(process.env.TASK_DIRECT_LINK_ENABLED==='true'?{prepareTaskLink:async(job: import('./queueProcessor').ClaimedJob,html:string)=>addScopedTaskLink(job,html,async hash=>{
+    const {data,error}=await supabase.rpc('issue_task_mail_link',{p_queue_id:job.id,p_claim:job.delivery_claim_token,p_hash:hash});
+    if(error)throw Error('Task link issuance failed');
+    return data===true;
+  })}:{}),
   async candidates(limit, retryLimit, id) {
     const exhausted = await supabase.from('email_queue').update({status:'failed',error_message:'Retry limit exhausted',updated_at:new Date().toISOString()}).eq('status','pending').is('delivery_claim_token',null).is('dashboard_hidden_at',null).gte('attempt_count',retryLimit)
     if(exhausted.error) throw Error('Exhausted job transition failed')
