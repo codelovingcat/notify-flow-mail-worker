@@ -12,6 +12,8 @@ import { composeHistoryRouter } from './routes/composeHistory'
 import { templatesRouter } from './routes/templates'
 import { queueDetailRouter } from './routes/queueDetail'
 import { supabase } from './lib/supabase'
+import { createClient } from '@supabase/supabase-js'
+import { verifyCommunityMailOperator } from './lib/communityMailOperator'
 import { requireMailOperator, mailSendRateLimit } from './lib/mailAuthorization'
 import type { ErrorRequestHandler } from 'express'
 import { processEmailQueue } from './lib/queueWorker'
@@ -69,7 +71,12 @@ app.use('/api', requireMailOperator(async token => {
     if ([400, 401, 403].includes(error.status ?? 0)) return null
     throw new Error('Auth unavailable')
   }
-  return data.user
+  return verifyCommunityMailOperator(data.user, async () => {
+    const scoped = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { accessToken: async () => token })
+    const result = await scoped.rpc('current_member_role')
+    if (result.error) throw Error('Community role unavailable')
+    return result.data
+  })
 }))
 app.use('/api', (_req,res,next)=>{res.set('Cache-Control','no-store');next()})
 app.use('/api', express.json({ limit: '512kb' }))
