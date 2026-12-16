@@ -17,6 +17,7 @@ import { verifyCommunityMailOperator } from './lib/communityMailOperator'
 import { requireMailOperator, mailSendRateLimit } from './lib/mailAuthorization'
 import type { ErrorRequestHandler } from 'express'
 import { processEmailQueue } from './lib/queueWorker'
+import { stageScheduledNotices } from './lib/stageScheduledNotices'
 import { requireCronSecret } from './lib/cronAuthorization'
 import { createMailCleanupRouter } from './routes/mailCleanup'
 import { createSchedulerControlRouter } from './routes/schedulerControl'
@@ -49,6 +50,12 @@ const automaticAllowed = async () => {
 }
 const scheduler = createSchedulerMonitor(() => processEmailQueue(undefined, automaticAllowed), () => configValid() && mode !== 'disabled' ? ready() : Promise.resolve(false))
 async function scheduledTick(source: 'internal'|'external') {
+  // In-app notifications are not email deliveries. The existing scheduler is
+  // already opt-in; its email toggle must not silence application reminders.
+  await stageScheduledNotices(configValid() && mode !== 'disabled', async()=>{
+    const {error}=await supabase.rpc('stage_due_in_app_notices').abortSignal(AbortSignal.timeout(10000))
+    return !error
+  },()=>console.warn('[scheduler] in-app notification staging failed'))
   try {
     if (!await automaticAllowed()) return {success:true,sent:0,failed:0,skipped:0,message:'Otomatik gönderim kapalı'}
     return await scheduler.tick(source)
