@@ -9,7 +9,7 @@ test('direct task link changes only delivered CTA, hashes token and does not alt
  let hash=''
  const html=await addScopedTaskLink(job,'<a href="'+url+'">Göreve git</a>',async value=>{hash=value;return true})
  const token=html.match(/#access=([a-f0-9]{64})/)?.[1]
- assert.ok(token);assert.equal(createHash('sha256').update(token).digest('hex'),hash)
+ assert.ok(token);assert.match(html,/https:\/\/ttc-task-portal\.vercel\.app\/task\/view#access=/);assert.equal(createHash('sha256').update(token).digest('hex'),hash)
  assert.equal(job.template_params.portal_url,url);assert.notEqual(hash,token)
  await assert.rejects(addScopedTaskLink(job,'<a href="'+url+'">Göreve git</a>',async()=>false))
  await assert.rejects(addScopedTaskLink(job,'missing link',async()=>assert.fail()))
