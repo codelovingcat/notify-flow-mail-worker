@@ -13,6 +13,11 @@ export function safeDeliveryReason(value:unknown,reason?:unknown){
   if(typeof value!=='string'||!value)return null
   if(isCancelledNotice(value,reason)&&typeof reason==='string'&&Object.prototype.hasOwnProperty.call(cancellationReasons,reason))return cancellationReasons[reason]
   const reasons:Record<string,string>={
+    'Guest ticket mail URL or CTA invalid':'Etkinlik bileti mail bağlantısı veya şablon düğmesi geçersiz.',
+    'Guest ticket mail migration missing':'Misafir bileti mail altyapısı henüz kurulmamış.',
+    'Guest ticket mail capability not issued':'Bilet bağlantısı üretilemedi; kayıt iptal edilmiş veya süresi dolmuş olabilir.',
+    'Guest ticket mail issuer unavailable':'Bilet bağlantısı servisine ulaşılamadı.',
+    'Guest ticket mail requires protected local single-recipient delivery':'Misafir bilet maili yalnızca tek alıcılı yerel şablonla gönderilebilir.',
     'Provider rejected delivery (HTTP 401)':'Brevo gönderimi kabul etmedi (HTTP 401). Yönetici, Ayarlar’dan Brevo bağlantısını kontrol edebilir.',
     'Portal notice superseded':'Bildirim güncelliğini yitirdi; kesin iptal nedeni kaydedilmedi.',
     'Task mail link migration missing; install scoped link schema':'Güvenli görev bağlantısı için veritabanı migration’ı eksik.',

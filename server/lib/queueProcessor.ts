@@ -3,6 +3,7 @@ import { renderQueueTemplate, TemplateContractError } from './templateContract'
 import { wrapWithEmailLayout } from '../../src/lib/templateEngine'
 import { BrevoError } from './brevo'
 import {TaskLinkPreparationError} from './taskLinkPreparationError'
+import {GuestTicketPreparationError} from './guestTicketMailLink'
 import { blocksDelivery, brevoStatusText, type BrevoStatus } from '../../src/lib/brevoStatus'
 
 export type ClaimedJob = EmailQueueItem & { delivery_claim_token: string; cc_emails?: unknown; next_attempt_at: string }
@@ -14,6 +15,7 @@ export interface QueueStore {
   claim(item: EmailQueueItem, retryLimit: number): Promise<ClaimedJob | null>
   template(code: string): Promise<EmailTemplate | null>
   prepareTaskLink?(job: ClaimedJob, html: string): Promise<string>
+  prepareGuestTicketLink?(job: ClaimedJob, html: string): Promise<string>
   finish(job: ClaimedJob, outcome: Exclude<QueueOutcome, 'skipped'>, reason?: string, messageId?: string): Promise<void>
   log(job: ClaimedJob, outcome: QueueOutcome, reason?: string, messageId?: string): Promise<void>
 }
@@ -48,7 +50,9 @@ export function createQueueProcessor(store: QueueStore, deliver: Deliver, checkC
       const rendered = renderQueueTemplate(template, job.template_params)
       const scoped = !!store.prepareTaskLink && ['portal_task_assigned','portal_task_reminder','portal_task_overdue'].includes(job.template_code)
       if (scoped && (cc.length || template.brevo_template_id != null)) return settle(job, 'failed', 'Direct task links require a single recipient and local template')
-      const html = scoped ? await store.prepareTaskLink!(job, rendered.html) : rendered.html
+      const guest=job.template_code==='portal_ticket_confirmed'&&job.template_params.guest_receipt==='true'
+      if(guest&&(!store.prepareGuestTicketLink||cc.length||template.brevo_template_id!=null))return settle(job,'failed','Guest ticket mail requires protected local single-recipient delivery')
+      const html = guest ? await store.prepareGuestTicketLink!(job,rendered.html) : scoped ? await store.prepareTaskLink!(job, rendered.html) : rendered.html
       payload = {
         sender: { email: settings.sender_email, name: settings.sender_name },
         to: [{ email: job.recipient_email, name: job.recipient_name ?? undefined }],
@@ -60,7 +64,7 @@ export function createQueueProcessor(store: QueueStore, deliver: Deliver, checkC
       }
     } catch (err) {
       if (err instanceof TemplateContractError) return settle(job, 'failed', err.message)
-      if (err instanceof TaskLinkPreparationError) return settle(job,err.retryable&&job.attempt_count<settings.retry_limit?'retry':'failed',err.message)
+      if (err instanceof TaskLinkPreparationError||err instanceof GuestTicketPreparationError) return settle(job,err.retryable&&job.attempt_count<settings.retry_limit?'retry':'failed',err.message)
       return settle(job, job.attempt_count < settings.retry_limit ? 'retry' : 'failed', 'Preparation failed before delivery')
     }
     let messageId: string
