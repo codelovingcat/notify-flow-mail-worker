@@ -44,7 +44,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: codelovingcat/community-task-management
+          repository: codelovingcat/zentra-work-management
           ref: e3c64bb3ef4c2e73f8753465c669912ea4296f84
           path: task-manager
           persist-credentials: false

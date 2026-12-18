@@ -4,7 +4,7 @@ import { safeTaskPreviewLink } from '../../src/lib/taskPreviewLink'
 import { templateDisplayName } from '../lib/templateDisplayName'
 
 import { supabase } from '../lib/supabase'
-import { safeDeliveryReason } from '../lib/deliveryState'
+import { safeDeliveryReason,isCancelledNotice,plannedDeliveryAt } from '../lib/deliveryState'
 import { loadEmailSettings } from '../lib/settingsLoader'
 import { renderQueueTemplate, TemplateContractError } from '../lib/templateContract'
 import { wrapWithEmailLayout } from '../../src/lib/templateEngine'
@@ -21,6 +21,8 @@ type QueueDetailResponse = {
   status: EmailQueueItem['status']
   created_at: string
   sent_at: string | null
+  scheduled_at: string | null
+  cancelled: boolean
   brevo_message_id: string | null
   error_message: string | null
   recipient_email: string
@@ -104,7 +106,9 @@ router.get('/queue/:id/detail', async (req, res) => {
       created_at: item.created_at,
       sent_at: item.sent_at,
       brevo_message_id: item.brevo_message_id,
-      error_message: safeDeliveryReason(item.error_message),
+      scheduled_at:plannedDeliveryAt(item),
+      cancelled:isCancelledNotice(item.error_message,item.cancellation_reason),
+      error_message: safeDeliveryReason(item.error_message,item.cancellation_reason),
       recipient_email: item.recipient_email,
       recipient_name: item.recipient_name,
       template_display_name: templateDisplayName(item.template_code, template.template_name),

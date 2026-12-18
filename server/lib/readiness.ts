@@ -2,7 +2,7 @@ import { Router } from 'express'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { WorkerResult } from '../../src/lib/types'
 
-export const QUEUE_INTERVAL_MS=5*60_000
+export const QUEUE_INTERVAL_MS=15*60_000
 export type SchedulerSource='internal'|'external'
 export function schedulerMode(env:NodeJS.ProcessEnv){
   if(env.QUEUE_CRON_ENABLED==='true')return 'internal'

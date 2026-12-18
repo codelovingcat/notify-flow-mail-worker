@@ -763,7 +763,7 @@ locally. Never commit the filled file. Install dependencies with `npm ci`;
 | `SUPABASE_URL` | Express host | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Express host only | Privileged server database access |
 | `CRON_SECRET` | Server scheduler only | Scheduled queue authentication |
-| `QUEUE_CRON_ENABLED` | Express host | Optional five-minute timer; defaults to false |
+| `QUEUE_CRON_ENABLED` | Express host | Optional fifteen-minute timer; defaults to false |
 
 The browser and server must point to the same intended Supabase project.
 Set both VITE variables in the hosting build environment **before** building the

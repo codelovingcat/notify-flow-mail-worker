@@ -12,9 +12,12 @@ import { composeHistoryRouter } from './routes/composeHistory'
 import { templatesRouter } from './routes/templates'
 import { queueDetailRouter } from './routes/queueDetail'
 import { supabase } from './lib/supabase'
+import { createClient } from '@supabase/supabase-js'
+import { verifyCommunityMailOperator } from './lib/communityMailOperator'
 import { requireMailOperator, mailSendRateLimit } from './lib/mailAuthorization'
 import type { ErrorRequestHandler } from 'express'
 import { processEmailQueue } from './lib/queueWorker'
+import { stageScheduledNotices } from './lib/stageScheduledNotices'
 import { requireCronSecret } from './lib/cronAuthorization'
 import { createMailCleanupRouter } from './routes/mailCleanup'
 import { createSchedulerControlRouter } from './routes/schedulerControl'
@@ -47,6 +50,12 @@ const automaticAllowed = async () => {
 }
 const scheduler = createSchedulerMonitor(() => processEmailQueue(undefined, automaticAllowed), () => configValid() && mode !== 'disabled' ? ready() : Promise.resolve(false))
 async function scheduledTick(source: 'internal'|'external') {
+  // In-app notifications are not email deliveries. The existing scheduler is
+  // already opt-in; its email toggle must not silence application reminders.
+  await stageScheduledNotices(configValid() && mode !== 'disabled', async()=>{
+    const {error}=await supabase.rpc('stage_due_in_app_notices').abortSignal(AbortSignal.timeout(10000))
+    return !error
+  },()=>console.warn('[scheduler] in-app notification staging failed'))
   try {
     if (!await automaticAllowed()) return {success:true,sent:0,failed:0,skipped:0,message:'Otomatik gönderim kapalı'}
     return await scheduler.tick(source)
@@ -69,7 +78,12 @@ app.use('/api', requireMailOperator(async token => {
     if ([400, 401, 403].includes(error.status ?? 0)) return null
     throw new Error('Auth unavailable')
   }
-  return data.user
+  return verifyCommunityMailOperator(data.user, async () => {
+    const scoped = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { accessToken: async () => token })
+    const result = await scoped.rpc('current_member_role')
+    if (result.error) throw Error('Community role unavailable')
+    return result.data
+  })
 }))
 app.use('/api', (_req,res,next)=>{res.set('Cache-Control','no-store');next()})
 app.use('/api', express.json({ limit: '512kb' }))
@@ -126,7 +140,7 @@ app.listen(port, '0.0.0.0', () => {
   if (!configValid()) console.error('[scheduler] invalid configuration; scheduling disabled')
   else if (mode === 'internal') {
     setInterval(() => { void scheduledTick('internal') }, QUEUE_INTERVAL_MS).unref()
-    console.info('[scheduler] internal standby timer (5 minutes); delivery controlled by persisted switch')
+    console.info(`[scheduler] internal standby timer (${QUEUE_INTERVAL_MS/60_000} minutes); delivery controlled by persisted switch`)
   } else console.info('[scheduler]', mode)
 })
 

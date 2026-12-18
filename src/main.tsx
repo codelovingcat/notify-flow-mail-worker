@@ -6,6 +6,6 @@ import MailAuthGate from "./components/MailAuthGate";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <MailAuthGate><App /></MailAuthGate>
+    <MailAuthGate>{actions=><App {...actions}/>}</MailAuthGate>
   </StrictMode>
 );

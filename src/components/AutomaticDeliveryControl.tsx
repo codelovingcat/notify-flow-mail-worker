@@ -22,7 +22,7 @@ export default function AutomaticDeliveryControl({onChange}:{onChange?:()=>void}
   }
   useEffect(()=>{
     void load()
-    const timer=window.setInterval(()=>{void load()},30_000)
+    const timer=window.setInterval(()=>{void load()},300_000)
     return ()=>{window.clearInterval(timer);current.current?.abort()}
   },[])
   async function change(enabled:boolean,expectedPending?:number,enableMaster=false){
@@ -35,6 +35,7 @@ export default function AutomaticDeliveryControl({onChange}:{onChange?:()=>void}
     }catch(err){setConfirm(null);await load();setError(err instanceof Error?err.message:'Ayar kaydedilemedi.')}
     finally{setSaving(false)}
   }
+  const interval=state&&Number.isFinite(state.interval_seconds)&&state.interval_seconds>0?`${state.interval_seconds/60} dakika`:null
   const label=!state?'Durum alınamadı':!state.enabled?'Kapalı':!state.mail_enabled||state.mode==='disabled'?'Açık · altyapı kapalı':state.running?'Açık · çalışıyor':state.healthy?'Açık':'Açık · çalışma henüz doğrulanmadı'
   return <div className="flex flex-wrap items-center gap-2 text-xs">
     <span role="status" className={state?.enabled&&state.mail_enabled&&state.healthy?'text-emerald-300':'text-amber-300'}>Otomatik gönderim: {label}</span>
@@ -42,10 +43,10 @@ export default function AutomaticDeliveryControl({onChange}:{onChange?:()=>void}
       {saving?'Kaydediliyor…':state.enabled?'Otomatik gönderimi kapat':'Otomatik gönderimi aç'}
     </button>}
     {state?.enabled&&state.mode==='external'&&!state.healthy&&<span className="text-gray-400">Harici zamanlayıcı tetiklemesi bekleniyor.</span>}
-    {state?.enabled&&state.mode==='internal'&&!state.healthy&&<span className="text-gray-400">5 dakikalık zamanlayıcı kontrolü bekleniyor; sunucu uykuda veya erişilemiyor olabilir.</span>}
+    {state?.enabled&&state.mode==='internal'&&!state.healthy&&<span className="text-gray-400">Zamanlayıcı kontrolü bekleniyor; sunucu uykuda veya erişilemiyor olabilir.</span>}
     {state&&!state.mail_enabled&&<span className="text-gray-400">Genel gönderim kapalı. Açarken iki ayarı birlikte etkinleştirebilirsin.</span>}
     {state&&!state.can_edit&&<span className="text-gray-400">Değişiklik için yönetici yetkisi gerekir.</span>}
-    {state&&<span className="text-gray-400">Son otomatik kontrol: {state.last_completed_at?new Date(state.last_completed_at).toLocaleString('tr-TR'):'Henüz yok'}</span>}
+    {state&&<span className="text-gray-400">Son otomatik kontrol: {state.last_completed_at?new Date(state.last_completed_at).toLocaleString('tr-TR'):'Henüz yok'}{interval&&state.mode!=='disabled'&&<> <span aria-hidden="true" className="mx-1 text-gray-600">/</span> {state.mode==='external'?'Hedef kontrol aralığı':'Otomatik kontrol aralığı'}: {interval}</>}</span>}
     {error&&<p role="alert" className="text-red-300">{error} <button type="button" className="underline" onClick={()=>void load()}>Yenile</button></p>}
     {confirm&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <section role="dialog" aria-modal="true" aria-label="Otomatik gönderimi aç" className="max-w-md rounded-xl bg-gray-900 border border-gray-700 p-5 space-y-3 text-sm">

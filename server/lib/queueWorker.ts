@@ -5,11 +5,20 @@ import { checkBrevoConnection } from './brevoConnection'
 import { sendEmail } from './brevo'
 import { createQueueProcessor, type QueueStore } from './queueProcessor'
 import { isPortalTemplate } from './templateContract'
+import { addScopedTaskLink } from './scopedTaskLink'
+import {TaskLinkPreparationError} from './taskLinkPreparationError'
+import {addGuestTicketMailLink,GuestTicketPreparationError} from './guestTicketMailLink'
 import { retryDelayMs } from './deliveryState'
 import type { EmailQueueItem, EmailTemplate } from '../../src/lib/types'
 
 const store: QueueStore = {
   settings: () => loadEmailSettings(supabase),
+  prepareTaskLink:async(job: import('./queueProcessor').ClaimedJob,html:string)=>addScopedTaskLink(job,html,async hash=>{
+    const {data,error}=await supabase.rpc('issue_task_mail_link',{p_queue_id:job.id,p_claim:job.delivery_claim_token,p_hash:hash});
+    if(error)throw new TaskLinkPreparationError(['PGRST202','42883','42P01'].includes(error.code??'')?'schema_missing':'issuer_unavailable');
+    return data===true;
+  }),
+  prepareGuestTicketLink:async(job,html)=>addGuestTicketMailLink(job,html,async hash=>{const {data,error}=await supabase.rpc('issue_guest_ticket_mail_link',{p_queue_id:job.id,p_claim:job.delivery_claim_token,p_hash:hash});if(error)throw new GuestTicketPreparationError(['PGRST202','42883','42P01'].includes(error.code??'')?'missing':'unavailable');return data===true}),
   async candidates(limit, retryLimit, id) {
     const exhausted = await supabase.from('email_queue').update({status:'failed',error_message:'Retry limit exhausted',updated_at:new Date().toISOString()}).eq('status','pending').is('delivery_claim_token',null).is('dashboard_hidden_at',null).gte('attempt_count',retryLimit)
     if(exhausted.error) throw Error('Exhausted job transition failed')
@@ -75,8 +84,9 @@ const store: QueueStore = {
     }
     const { data, error } = await supabase.from('email_queue').update(update)
       .eq('id', job.id).eq('status', 'pending').eq('delivery_claim_token', job.delivery_claim_token)
-      .select('id').maybeSingle()
+      .select('id,cancellation_reason').maybeSingle()
     if (error || !data) throw new Error('Claim state update failed')
+    job.cancellation_reason=data.cancellation_reason??null
     if (outcome === 'sent' && ['birthday_personal', 'birthday_team'].includes(job.template_code)) {
       const person = job.template_params.birthday_person_id
       const year = Number(job.template_params.birthday_year)
@@ -95,7 +105,7 @@ const store: QueueStore = {
     const { error } = await supabase.from('email_send_logs').insert({
       queue_id: job.id, recipient_email: job.recipient_email, template_code: job.template_code,
       event_type: outcome === 'sent' ? 'sent' : 'failed',
-      event_data: { attempt: job.attempt_count, outcome, ...(reason ? { error: reason } : {}), ...(messageId ? { messageId } : {}) },
+      event_data: { attempt: job.attempt_count, outcome, ...(reason ? { error: reason } : {}), ...(job.cancellation_reason ? { cancellation_reason:job.cancellation_reason } : {}), ...(messageId ? { messageId } : {}) },
     })
     if (error) throw new Error('Queue log failed')
   },

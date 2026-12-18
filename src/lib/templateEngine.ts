@@ -34,7 +34,7 @@ export function safeBrandUrl(value: string | null | undefined): string | null {
 export const DEFAULT_SENDER_NAME = 'Turkish Tech Community'
 export const TTC_LOGO_PATH = '/branding/ttc-logo.jpg'
 // Keep this public HTTPS URL reachable for delivered messages during #33.
-export const TTC_LOGO_URL = 'https://orion-community-mail-bcze.onrender.com'+TTC_LOGO_PATH
+export const TTC_LOGO_URL = 'https://notify-flow-mail-worker.onrender.com'+TTC_LOGO_PATH
 const legacySenderNames = new Set(['orion tech community','orion community','orion team mail worker'])
 // Only retire the identified legacy settings. Arbitrary custom assets, sites and
 // authored email bodies remain unchanged. TTC fallback is the approved asset.

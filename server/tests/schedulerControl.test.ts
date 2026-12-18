@@ -36,7 +36,7 @@ test('scheduler toggle is admin-only, checks backlog and infrastructure, and per
     }
     return chain
   }} as unknown as SupabaseClient
-  const monitor=()=>({mode,interval_seconds:300,running:false,last_completed_at:lastSuccess,last_success_at:lastSuccess,last_outcome:'ok',healthy:true})
+  const monitor=()=>({mode,interval_seconds:900,running:false,last_completed_at:lastSuccess,last_success_at:lastSuccess,last_outcome:'ok',healthy:true})
   const app=express()
   app.use('/api',requireMailOperator(async token=>({id:token,app_metadata:{mail_role:token}})),express.json(),createSchedulerControlRouter(db,monitor,async()=>ready))
   const server=app.listen(0,'127.0.0.1');await once(server,'listening')
@@ -48,7 +48,7 @@ test('scheduler toggle is admin-only, checks backlog and infrastructure, and per
     const enable={enabled:true,confirmBacklog:true,expectedPending:3}
     assert.equal((await get()).status,401)
     const initial=await (await get('operator')).json()
-    assert.equal(initial.enabled,false);assert.equal(initial.can_edit,false);assert.equal(initial.pending,3);assert.equal(initial.old_pending,2)
+    assert.equal(initial.interval_seconds,900);assert.equal(initial.enabled,false);assert.equal(initial.can_edit,false);assert.equal(initial.pending,3);assert.equal(initial.old_pending,2)
     assert.equal((await patch('operator',enable)).status,403)
     assert.equal((await patch('admin',{enabled:'true'})).status,400)
     assert.equal((await patch('admin',{enabled:true})).status,409)

@@ -23,11 +23,14 @@ import {
   FileText,
   Activity,
   Loader2,
+  LogOut,
 } from 'lucide-react'
 
 type ActiveTab = 'dashboard' | 'compose' | 'settings' | 'templates' | 'logs'
 
-export default function App() {
+import type {MailSessionActions} from './components/MailAuthGate'
+
+export default function App({onLogout,signingOut,logoutError}:MailSessionActions) {
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [statsLoading, setStatsLoading] = useState(true)
   const [statsError, setStatsError] = useState<string | null>(null)
@@ -57,7 +60,7 @@ export default function App() {
 
   useEffect(() => {
     void fetchStats()
-    const timer=window.setInterval(()=>void fetchStats(true),30_000)
+    const timer=window.setInterval(()=>void fetchStats(true),300_000)
     return ()=>{window.clearInterval(timer);statsRequest.current?.abort()}
   }, [fetchStats])
 
@@ -99,7 +102,7 @@ export default function App() {
             </div>
 
             {/* Sağ aksiyonlar */}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={handleRefresh}
                 disabled={refreshing || statsLoading}
@@ -113,8 +116,10 @@ export default function App() {
                 )}
               </button>
               <TriggerButton onComplete={handleWorkerComplete} />
+              <button type="button" disabled={signingOut} onClick={()=>void onLogout()} className="inline-flex items-center gap-2 rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-xs font-medium text-gray-200 hover:bg-gray-800 disabled:opacity-50"><LogOut className="h-4 w-4"/>{signingOut?'Çıkılıyor…':'Çıkış yap'}</button>
             </div>
           </div>
+          {logoutError&&<p role="alert" className="pb-2 text-xs text-red-400">{logoutError}</p>}
         </div>
       </header>
 

@@ -28,10 +28,11 @@ function formatDate(dateStr: string | null): string {
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: 'Europe/Istanbul',
   })
 }
 
-type QueueListItem = { template_display_name?:string; delivery_state?:string; delivery_claimed_at?:string|null; next_attempt_at?:string|null; last_attempt_at?:string|null; brevo_message_id?:string|null } & Pick<EmailQueueItem, 'id'|'recipient_email'|'recipient_name'|'template_code'|'priority'|'status'|'attempt_count'|'created_at'|'sent_at'|'error_message'>
+type QueueListItem = { scheduled_at?:string|null; cancelled?:boolean; template_display_name?:string; delivery_state?:string; delivery_claimed_at?:string|null; next_attempt_at?:string|null; last_attempt_at?:string|null; brevo_message_id?:string|null } & Pick<EmailQueueItem, 'id'|'recipient_email'|'recipient_name'|'template_code'|'priority'|'status'|'attempt_count'|'created_at'|'sent_at'|'error_message'>
 
 export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProps) {
   const [items, setItems] = useState<QueueListItem[]>([])
@@ -49,6 +50,8 @@ export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProp
     status: EmailQueueItem['status']
     created_at: string
     sent_at: string | null
+    scheduled_at?:string|null
+    cancelled?:boolean
     error_message: string | null
     recipient_email: string
     recipient_name: string | null
@@ -154,11 +157,11 @@ export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProp
     void fetchData(page, statusFilter)
   }, [page, statusFilter, fetchData, refreshTrigger])
 
-  // Her 30 saniyede otomatik yenile
+  // Her 5 dakikada otomatik yenile
   useEffect(() => {
     intervalRef.current = setInterval(() => {
       void fetchData(page, statusFilter)
-    }, 30_000)
+    }, 300_000)
 
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current)
@@ -259,6 +262,7 @@ export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProp
               <th className="text-left px-2 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider">Durum</th>
               <th className="text-left px-2 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider">Deneme</th>
               <th className="text-left px-2 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider">Oluşturulma</th>
+              <th className="text-left px-2 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider" title="İlk uygun gönderim zamanı; gerçek işleme saati değildir">Planlanan gönderim</th>
               <th className="text-left px-2 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider">Gönderim</th>
               <th className="text-left px-2 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider">İşlem</th>
             </tr>
@@ -275,13 +279,14 @@ export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProp
                   <td className="px-2 py-2"><div className="w-16 h-5 bg-gray-700 rounded-full" /></td>
                   <td className="px-2 py-2"><div className="w-20 h-5 bg-gray-700 rounded-full" /></td>
                   <td className="px-2 py-2"><div className="w-8 h-4 bg-gray-700 rounded" /></td>
-                  <td className="px-2 py-2"><div className="w-32 h-4 bg-gray-700 rounded" /></td>
+                  <td className="px-2 py-2"><div className="w-24 h-4 bg-gray-700 rounded" /></td>
+                  <td className="px-2 py-2"><div className="w-24 h-4 bg-gray-700 rounded" /></td>
                   <td className="px-2 py-2"><div className="w-16 h-8 bg-gray-700 rounded" /></td>
                 </tr>
               ))
             ) : error ? null : items.length === 0 ? (
               <tr>
-                <td colSpan={9} className="px-4 py-16 text-center">
+                <td colSpan={10} className="px-4 py-16 text-center">
                   <div className="flex flex-col items-center gap-3 text-gray-500">
                     <Inbox className="w-10 h-10 opacity-40" />
                     <p className="text-sm">
@@ -310,8 +315,8 @@ export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProp
                   </td>
                   <td data-label="Durum" className="px-2 py-2">
                     <div>
-                      <StatusBadge status={item.status} />
-                      {item.error_message && <p className="mt-1 text-xs text-red-300">{item.error_message}</p>}
+                      <StatusBadge status={item.status} cancelled={item.cancelled}/>
+                      {item.error_message && <p className={"mt-1 text-[11px] leading-snug "+(item.cancelled?"text-gray-400":"text-red-300")}>{item.error_message}</p>}
                     </div>
                   </td>
                   <td data-label="Deneme sayısı" className="px-2 py-2 text-center">
@@ -323,13 +328,14 @@ export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProp
 
                       {item.delivery_state === 'review' && <span className="block text-amber-400 text-xs">İnceleme gerekli</span>}
                       {item.delivery_state === 'processing' && <span className="block text-blue-400 text-xs">İşleniyor</span>}
-                      {item.delivery_state === 'retry_wait' && <span className="block text-gray-400 text-xs">{item.attempt_count===0?'Planlanan gönderim':'Yeniden deneme'}: {formatDate(item.next_attempt_at ?? null)}</span>}
+                      {item.delivery_state === 'retry_wait' && item.attempt_count>0 && <span className="block text-gray-400 text-[11px]">Yeniden deneme: {formatDate(item.next_attempt_at ?? null)}</span>}
                     </span>
                   </td>
-                  <td data-label="Oluşturulma" className="px-2 py-2 text-gray-500 text-xs">
+                  <td data-label="Oluşturulma" className="px-2 py-2 text-gray-400 text-[11px] tabular-nums">
                     {formatDate(item.created_at)}
                   </td>
-                  <td data-label="Gönderim" className="px-2 py-2 text-gray-400 text-xs">{formatDate(item.sent_at)}</td>
+                  <td data-label="Planlanan gönderim" className="px-2 py-2 text-gray-300 text-[11px] tabular-nums">{formatDate(item.scheduled_at??null)}</td>
+                  <td data-label="Gönderim" className="px-2 py-2 text-gray-400 text-[11px] tabular-nums">{formatDate(item.sent_at)}</td>
                   <td data-label="İşlemler" className="px-2 py-2">
                     <div className="flex flex-wrap items-center gap-1">
                       {queueAction(item)==='send' ? (
@@ -403,7 +409,7 @@ export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProp
       {/* Otomatik yenileme bilgisi */}
       <div className="px-5 py-2 border-t border-gray-700/50 bg-gray-900/30">
         <p className="text-xs text-gray-600">
-          ⏱️ Her 30 saniyede otomatik yenilenir
+          ⏱️ Kuyruk tablosu her 5 dakikada yenilenir (mail gönderimi değil)
         </p>
       </div>
 
@@ -432,12 +438,12 @@ export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProp
                   <div className="text-sm text-white font-medium break-words">{selectedDetail.subject}</div>
                 </div>
                 <div className="bg-gray-800 border border-gray-700 rounded-xl p-3">
-                  <div className="text-xs text-gray-400">Tarih</div>
-                  <div className="text-sm text-gray-200">{formatDate(selectedDetail.created_at)}</div>
+                  <div className="text-xs text-gray-400">Oluşturulma</div>
+                  <div className="text-xs text-gray-200">{formatDate(selectedDetail.created_at)}</div><div className="mt-2 text-xs text-gray-400">Planlanan gönderim</div><div className="text-xs text-gray-200">{formatDate(selectedDetail.scheduled_at??null)}</div><div className="mt-2 text-xs text-gray-400">Gerçekleşen gönderim</div><div className="text-xs text-gray-200">{formatDate(selectedDetail.sent_at)}</div>
                 </div>
                 <div className="bg-gray-800 border border-gray-700 rounded-xl p-3">
                   <div className="text-xs text-gray-400">Durum</div>
-                  <StatusBadge status={selectedDetail.status} />
+                  <StatusBadge status={selectedDetail.status} cancelled={selectedDetail.cancelled}/>
                 </div>
               </div>
 
@@ -457,7 +463,7 @@ export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProp
                 </div>}
                 {selectedDetail.error_message && (
                   <div className="mt-3">
-                    <div className="text-xs text-red-300">Hata</div>
+                    <div className="text-xs text-gray-300">{selectedDetail.cancelled?'Gönderilmeme nedeni':'Hata'}</div>
                     <div className="mt-1 text-xs text-red-200 break-words">{selectedDetail.error_message}</div>
                   </div>
                 )}

@@ -61,3 +61,7 @@ test('approved TTC logo is present in the public build source and fallback remai
  assert.equal(brandingFromSettings({sender_name:'Turkish Tech Community'}).sender_logo_url,TTC_LOGO_URL)
  assert.equal(brandingFromSettings({sender_name:'Custom Sender'}).sender_logo_url,null)
 })
+
+test('default TTC logo uses the replacement live origin',()=>{
+ assert.equal(TTC_LOGO_URL,'https://notify-flow-mail-worker.onrender.com/branding/ttc-logo.jpg')
+})

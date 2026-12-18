@@ -2,7 +2,7 @@ import { Router, type Response } from 'express'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import type { RecipientSearchResult } from '../../src/lib/types'
-import { deliveryState, safeDeliveryReason, REVIEW_AFTER_MS } from '../lib/deliveryState'
+import { deliveryState, safeDeliveryReason, isCancelledNotice, plannedDeliveryAt, REVIEW_AFTER_MS } from '../lib/deliveryState'
 import { templateDisplayName, templateNamesFor } from '../lib/templateDisplayName'
 import { isRetiredBrandSetting } from '../../src/lib/templateEngine'
 import { payloadHash } from '../lib/manualIdempotency'
@@ -107,13 +107,13 @@ export function createDashboardRouter(db: SupabaseClient) {
     if (!parsed.success) return invalid(res)
     const { page, limit, status } = parsed.data
     try {
-      let query = db.from('email_queue').select('id,recipient_email,recipient_name,template_code,priority,status,attempt_count,created_at,sent_at,error_message,delivery_claimed_at,next_attempt_at,last_attempt_at,brevo_message_id', { count:'exact' }).is('dashboard_hidden_at',null)
+      let query = db.from('email_queue').select('id,recipient_email,recipient_name,template_code,priority,status,attempt_count,created_at,sent_at,error_message,delivery_claimed_at,next_attempt_at,last_attempt_at,brevo_message_id,scheduled_at,cancellation_reason', { count:'exact' }).is('dashboard_hidden_at',null)
       if (status === 'review') query = query.eq('status','pending').not('delivery_claimed_at','is',null).or('error_message.not.is.null,delivery_claimed_at.lte.'+new Date(Date.now()-REVIEW_AFTER_MS).toISOString())
       else if (status !== 'all') query = query.eq('status',status)
       const { data, count, error } = await query.order('created_at',{ascending:false}).order('id',{ascending:false}).range((page-1)*limit,page*limit-1)
       if (error || count === null) return unavailable(res)
       const names = await templateNamesFor(db, (data ?? []).map(row => row.template_code))
-      res.json({ success:true, data:(data ?? []).map(row => ({ ...row, template_display_name:templateDisplayName(row.template_code, names.get(row.template_code)), delivery_state:deliveryState(row), error_message:safeDeliveryReason(row.error_message) })), total:count,page,limit })
+      res.json({ success:true, data:(data ?? []).map(({cancellation_reason,...row}) => ({ ...row, scheduled_at:plannedDeliveryAt(row), cancelled:isCancelledNotice(row.error_message,cancellation_reason), template_display_name:templateDisplayName(row.template_code, names.get(row.template_code)), delivery_state:deliveryState(row), error_message:safeDeliveryReason(row.error_message,cancellation_reason) })), total:count,page,limit })
     } catch { unavailable(res) }
   })
   router.get('/delivery-review', async (_req,res)=>{
@@ -135,7 +135,7 @@ export function createDashboardRouter(db: SupabaseClient) {
       const recipients=new Map<number,{recipient_name:string|null;recipient_email:string}>()
       if(queueIds.length){const lookup=await db.from('email_queue').select('id,recipient_name,recipient_email').in('id',queueIds);if(!lookup.error)for(const q of lookup.data??[])recipients.set(q.id,q)}
       res.json({ success:true,total:count??0, data:(data ?? []).map(({event_data,...row}) => ({
-        ...row, recipient_name:recipients.get(row.queue_id)?.recipient_email===row.recipient_email?recipients.get(row.queue_id)?.recipient_name??null:null, template_display_name:templateDisplayName(row.template_code, names.get(row.template_code)), event_data: { ...(row.event_type === 'failed' ? {error:safeDeliveryReason(event_data?.error) ?? safeError(true)} : {}), ...(typeof event_data?.attempt === 'number' ? {attempt:event_data.attempt} : {}) },
+        ...row, recipient_name:recipients.get(row.queue_id)?.recipient_email===row.recipient_email?recipients.get(row.queue_id)?.recipient_name??null:null, template_display_name:templateDisplayName(row.template_code, names.get(row.template_code)), event_data: { ...(row.event_type === 'failed' ? {error:safeDeliveryReason(event_data?.error,event_data?.cancellation_reason) ?? safeError(true), cancelled:isCancelledNotice(event_data?.error,event_data?.cancellation_reason)} : {}), ...(typeof event_data?.attempt === 'number' ? {attempt:event_data.attempt} : {}) },
       })) })
     } catch { unavailable(res) }
   })

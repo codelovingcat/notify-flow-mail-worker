@@ -22,9 +22,11 @@ test('readiness probes schema with read-only requests and rejects missing migrat
 test('scheduler fails closed, records heartbeat and detects stale run',async()=>{
  let now=1000000,ready=false,sends=0
  const monitor=createSchedulerMonitor(async()=>{sends++;return {success:true,sent:0,failed:0,skipped:0,message:'empty'}},async()=>ready,()=>now)
+ assert.equal(QUEUE_INTERVAL_MS,900_000);assert.equal(monitor.status('internal').interval_seconds,900)
  assert.equal(monitor.status('internal').healthy,false);assert.equal((await monitor.tick('internal')).success,false);assert.equal(sends,0)
  ready=true;assert.equal((await monitor.tick('internal')).success,true);assert.equal(sends,1);assert.equal(monitor.status('internal').healthy,true)
- now+=QUEUE_INTERVAL_MS*3;assert.equal(monitor.status('internal').healthy,false)
+ now+=2*QUEUE_INTERVAL_MS+60_000;assert.equal(monitor.status('internal').healthy,true)
+ now++;assert.equal(monitor.status('internal').healthy,false)
 })
 test('scheduler modes are opt-in and mutually exclusive',()=>{
  assert.equal(schedulerMode({}),'disabled')
