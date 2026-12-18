@@ -135,7 +135,7 @@ export function createDashboardRouter(db: SupabaseClient) {
       const recipients=new Map<number,{recipient_name:string|null;recipient_email:string}>()
       if(queueIds.length){const lookup=await db.from('email_queue').select('id,recipient_name,recipient_email').in('id',queueIds);if(!lookup.error)for(const q of lookup.data??[])recipients.set(q.id,q)}
       res.json({ success:true,total:count??0, data:(data ?? []).map(({event_data,...row}) => ({
-        ...row, recipient_name:recipients.get(row.queue_id)?.recipient_email===row.recipient_email?recipients.get(row.queue_id)?.recipient_name??null:null, template_display_name:templateDisplayName(row.template_code, names.get(row.template_code)), event_data: { ...(row.event_type === 'failed' ? {error:safeDeliveryReason(event_data?.error) ?? safeError(true)} : {}), ...(typeof event_data?.attempt === 'number' ? {attempt:event_data.attempt} : {}) },
+        ...row, recipient_name:recipients.get(row.queue_id)?.recipient_email===row.recipient_email?recipients.get(row.queue_id)?.recipient_name??null:null, template_display_name:templateDisplayName(row.template_code, names.get(row.template_code)), event_data: { ...(row.event_type === 'failed' ? {error:safeDeliveryReason(event_data?.error,event_data?.cancellation_reason) ?? safeError(true), cancelled:isCancelledNotice(event_data?.error,event_data?.cancellation_reason)} : {}), ...(typeof event_data?.attempt === 'number' ? {attempt:event_data.attempt} : {}) },
       })) })
     } catch { unavailable(res) }
   })

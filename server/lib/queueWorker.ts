@@ -82,8 +82,9 @@ const store: QueueStore = {
     }
     const { data, error } = await supabase.from('email_queue').update(update)
       .eq('id', job.id).eq('status', 'pending').eq('delivery_claim_token', job.delivery_claim_token)
-      .select('id').maybeSingle()
+      .select('id,cancellation_reason').maybeSingle()
     if (error || !data) throw new Error('Claim state update failed')
+    job.cancellation_reason=data.cancellation_reason??null
     if (outcome === 'sent' && ['birthday_personal', 'birthday_team'].includes(job.template_code)) {
       const person = job.template_params.birthday_person_id
       const year = Number(job.template_params.birthday_year)
@@ -102,7 +103,7 @@ const store: QueueStore = {
     const { error } = await supabase.from('email_send_logs').insert({
       queue_id: job.id, recipient_email: job.recipient_email, template_code: job.template_code,
       event_type: outcome === 'sent' ? 'sent' : 'failed',
-      event_data: { attempt: job.attempt_count, outcome, ...(reason ? { error: reason } : {}), ...(messageId ? { messageId } : {}) },
+      event_data: { attempt: job.attempt_count, outcome, ...(reason ? { error: reason } : {}), ...(job.cancellation_reason ? { cancellation_reason:job.cancellation_reason } : {}), ...(messageId ? { messageId } : {}) },
     })
     if (error) throw new Error('Queue log failed')
   },
