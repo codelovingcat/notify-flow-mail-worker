@@ -2,6 +2,7 @@ import type { EmailQueueItem, EmailSettings, EmailTemplate, BrevoSendPayload, Wo
 import { renderQueueTemplate, TemplateContractError } from './templateContract'
 import { wrapWithEmailLayout } from '../../src/lib/templateEngine'
 import { BrevoError } from './brevo'
+import {TaskLinkPreparationError} from './taskLinkPreparationError'
 import { blocksDelivery, brevoStatusText, type BrevoStatus } from '../../src/lib/brevoStatus'
 
 export type ClaimedJob = EmailQueueItem & { delivery_claim_token: string; cc_emails?: unknown; next_attempt_at: string }
@@ -59,6 +60,7 @@ export function createQueueProcessor(store: QueueStore, deliver: Deliver, checkC
       }
     } catch (err) {
       if (err instanceof TemplateContractError) return settle(job, 'failed', err.message)
+      if (err instanceof TaskLinkPreparationError) return settle(job,err.retryable&&job.attempt_count<settings.retry_limit?'retry':'failed',err.message)
       return settle(job, job.attempt_count < settings.retry_limit ? 'retry' : 'failed', 'Preparation failed before delivery')
     }
     let messageId: string

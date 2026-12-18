@@ -6,6 +6,7 @@ import { sendEmail } from './brevo'
 import { createQueueProcessor, type QueueStore } from './queueProcessor'
 import { isPortalTemplate } from './templateContract'
 import { addScopedTaskLink } from './scopedTaskLink'
+import {TaskLinkPreparationError} from './taskLinkPreparationError'
 import { retryDelayMs } from './deliveryState'
 import type { EmailQueueItem, EmailTemplate } from '../../src/lib/types'
 
@@ -13,7 +14,7 @@ const store: QueueStore = {
   settings: () => loadEmailSettings(supabase),
   prepareTaskLink:async(job: import('./queueProcessor').ClaimedJob,html:string)=>addScopedTaskLink(job,html,async hash=>{
     const {data,error}=await supabase.rpc('issue_task_mail_link',{p_queue_id:job.id,p_claim:job.delivery_claim_token,p_hash:hash});
-    if(error)throw Error('Task link issuance failed');
+    if(error)throw new TaskLinkPreparationError(['PGRST202','42883','42P01'].includes(error.code??'')?'schema_missing':'issuer_unavailable');
     return data===true;
   }),
   async candidates(limit, retryLimit, id) {
