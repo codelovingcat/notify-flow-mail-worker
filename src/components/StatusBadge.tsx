@@ -2,6 +2,7 @@
 
 interface StatusBadgeProps {
   status: 'pending' | 'sent' | 'failed'
+  cancelled?:boolean
 }
 
 const statusConfig = {
@@ -19,8 +20,8 @@ const statusConfig = {
   },
 }
 
-export default function StatusBadge({ status }: StatusBadgeProps) {
-  const config = statusConfig[status]
+export default function StatusBadge({ status,cancelled }: StatusBadgeProps) {
+  const config = status==='failed'&&cancelled?{label:'İptal edildi',className:'bg-gray-700/40 text-gray-300 border border-gray-600'}:statusConfig[status]
 
   return (
     <span

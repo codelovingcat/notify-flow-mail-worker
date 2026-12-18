@@ -16,6 +16,8 @@ export interface EmailQueueItem {
   created_at: string
   updated_at: string
   next_attempt_at?: string
+  scheduled_at?: string | null
+  cancellation_reason?: string | null
   delivery_claimed_at?: string | null
   cc_emails?: Array<{ email: string; name?: string }> | null
 }
