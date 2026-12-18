@@ -4,11 +4,11 @@ import { safeTaskPreviewLink } from '../../src/lib/taskPreviewLink'
 import { templateDisplayName } from '../lib/templateDisplayName'
 
 import { supabase } from '../lib/supabase'
-import { safeDeliveryReason,isCancelledNotice,plannedDeliveryAt } from '../lib/deliveryState'
+import { safeDeliveryReason,isCancelledNotice,queueTiming } from '../lib/deliveryState'
 import { loadEmailSettings } from '../lib/settingsLoader'
 import { renderQueueTemplate, TemplateContractError } from '../lib/templateContract'
 import { wrapWithEmailLayout } from '../../src/lib/templateEngine'
-import type { EmailQueueItem, EmailTemplate } from '../../src/lib/types'
+import type { EmailQueueItem, EmailTemplate, QueueTiming } from '../../src/lib/types'
 
 const router = Router()
 
@@ -16,12 +16,11 @@ const paramsSchema = z.object({
   id: z.coerce.number().int().positive(),
 })
 
-type QueueDetailResponse = {
+type QueueDetailResponse = QueueTiming & {
   id: number
   status: EmailQueueItem['status']
   created_at: string
   sent_at: string | null
-  scheduled_at: string | null
   cancelled: boolean
   brevo_message_id: string | null
   error_message: string | null
@@ -106,7 +105,7 @@ router.get('/queue/:id/detail', async (req, res) => {
       created_at: item.created_at,
       sent_at: item.sent_at,
       brevo_message_id: item.brevo_message_id,
-      scheduled_at:plannedDeliveryAt(item),
+      ...queueTiming(item),
       cancelled:isCancelledNotice(item.error_message,item.cancellation_reason),
       error_message: safeDeliveryReason(item.error_message,item.cancellation_reason),
       recipient_email: item.recipient_email,

@@ -1,3 +1,6 @@
+import { QUEUE_INTERVAL_MS } from './readiness'
+import type { QueueTiming } from '../../src/lib/types'
+
 // Durable claim remains a lock even after its review deadline; expiry never authorizes resend.
 export const REVIEW_AFTER_MS=5*60_000
 export function deliveryState(row:{status:string;delivery_claimed_at?:string|null;attempt_count:number;next_attempt_at?:string|null;error_message?:string|null},now=Date.now()){
@@ -8,7 +11,41 @@ export function deliveryState(row:{status:string;delivery_claimed_at?:string|nul
 }
 const cancellationReasons:Record<string,string>={task_deleted:'Görev silindiği için gönderilmedi.',assignee_removed:'Görevin ataması kaldırıldığı için gönderilmedi.',assignee_changed:'Göreve atanan kişi değiştiği için gönderilmedi.',task_inactive:'Görev artık aktif durumda olmadığı için gönderilmedi.',deadline_changed:'Görevin teslim tarihi değiştiği için eski bildirim gönderilmedi.',recipient_inactive:'Alıcı artık aktif üye olmadığı için gönderilmedi.',recipient_email_missing:'Alıcının e-posta adresi olmadığı için gönderilmedi.',recipient_email_changed:'Alıcının e-posta adresi değiştiği için gönderilmedi.',reminder_expired:'Hatırlatma artık geçerli olmadığı için gönderilmedi.',notice_superseded_unknown:'Bildirim güncelliğini yitirdi; kesin neden kaydedilmedi.'}
 export function isCancelledNotice(value:unknown,reason?:unknown){return value==='Portal notice superseded'||(value==='Task mail link not issued; verify active assignment and claimed recipient'&&typeof reason==='string'&&Object.prototype.hasOwnProperty.call(cancellationReasons,reason))}
-export function plannedDeliveryAt(row:{scheduled_at?:string|null;next_attempt_at?:string|null;created_at:string;status:string;attempt_count:number;delivery_claimed_at?:string|null}){if(row.scheduled_at&&Number.isFinite(Date.parse(row.scheduled_at)))return row.scheduled_at;if(row.status==='pending'&&row.attempt_count===0&&!row.delivery_claimed_at){const a=Date.parse(row.created_at),b=Date.parse(row.next_attempt_at??'');if(Number.isFinite(a)&&Number.isFinite(b))return new Date(Math.max(a,b)).toISOString()}return null}
+type TimingRow = Parameters<typeof deliveryState>[0] & {
+  scheduled_at?: string | null
+  created_at: string
+  last_attempt_at?: string | null
+}
+
+// Preserve the original eligibility timestamp. Never substitute a later retry.
+export function plannedDeliveryAt(row: TimingRow) {
+  if (row.scheduled_at && Number.isFinite(Date.parse(row.scheduled_at))) return row.scheduled_at
+  const created = Date.parse(row.created_at)
+  const due = Date.parse(row.next_attempt_at ?? '')
+  if (!Number.isFinite(created) || !Number.isFinite(due)) return null
+  const unattempted = row.status === 'pending' && row.attempt_count === 0 && !row.delivery_claimed_at
+  // Before the schedule column was added, a first attempt left the due time
+  // intact unless a retry was scheduled after that attempt.
+  const firstAttempt = row.attempt_count === 1 && due <= Date.parse(row.last_attempt_at ?? '')
+  return unattempted || firstAttempt ? new Date(Math.max(created, due)).toISOString() : null
+}
+
+export function queueTiming(row: TimingRow, now = Date.now()): QueueTiming {
+  const scheduled = plannedDeliveryAt(row)
+  const created = Date.parse(row.created_at)
+  // The producer can stamp an immediate job a few milliseconds after INSERT.
+  // This is a display estimate only. Dispatch still uses next_attempt_at.
+  const immediate = !scheduled || Date.parse(scheduled) - created < 1000
+  return {
+    scheduled_at: scheduled,
+    estimated_at: immediate && Number.isFinite(created)
+      ? new Date(created + QUEUE_INTERVAL_MS).toISOString()
+      : null,
+    last_attempt_at: row.last_attempt_at ?? row.delivery_claimed_at ?? null,
+    delivery_state: deliveryState(row, now),
+  }
+}
+
 export function safeDeliveryReason(value:unknown,reason?:unknown){
   if(typeof value!=='string'||!value)return null
   if(isCancelledNotice(value,reason)&&typeof reason==='string'&&Object.prototype.hasOwnProperty.call(cancellationReasons,reason))return cancellationReasons[reason]

@@ -16,7 +16,13 @@ test('liveness independent of readiness; failure never exposes secrets',async()=
 })
 test('readiness probes schema with read-only requests and rejects missing migration',async()=>{
  let missing=false;const tables:string[]=[]
- const db={from:(table:string)=>{tables.push(table);const chain={select:()=>chain,limit:()=>chain,in:()=>chain,abortSignal:async()=>({error:missing&&table==='manual_mail_requests'?{message:'missing table'}:null,data:table==='email_settings'?Object.entries({brevo_api_key:'fixture',sender_email:'test@example.invalid',sender_name:'Test',daily_limit:'300',retry_limit:'3',enabled:'false'}).map(([setting_key,setting_value])=>({setting_key,setting_value})):[]})};return chain}} as unknown as SupabaseClient
+ const db={from:(table:string)=>{tables.push(table);const chain={select:(columns:string)=>{
+   if(table==='email_queue'){
+     assert.ok(columns.split(',').includes('scheduled_at'))
+     assert.ok(columns.split(',').includes('cancellation_reason'))
+   }
+   return chain
+ },limit:()=>chain,in:()=>chain,abortSignal:async()=>({error:missing&&table==='manual_mail_requests'?{message:'missing table'}:null,data:table==='email_settings'?Object.entries({brevo_api_key:'fixture',sender_email:'test@example.invalid',sender_name:'Test',daily_limit:'300',retry_limit:'3',enabled:'false'}).map(([setting_key,setting_value])=>({setting_key,setting_value})):[]})};return chain}} as unknown as SupabaseClient
  const probe=createReadinessProbe(db);assert.equal(await probe(),true);assert.ok(tables.includes('email_queue'));missing=true;assert.equal(await probe(),false)
 })
 test('scheduler fails closed, records heartbeat and detects stale run',async()=>{
