@@ -6,7 +6,7 @@ import { apiFetch } from '../lib/apiFetch'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useMailCleanup } from '../lib/useMailCleanup'
 import { dashboardApi } from '../lib/dashboardApi'
-import { EmailQueueItem, StatusFilter } from '../lib/types'
+import { EmailQueueItem, QueueTiming, StatusFilter } from '../lib/types'
 import StatusBadge from './StatusBadge'
 import PriorityBadge from './PriorityBadge'
 import { ChevronLeft, ChevronRight, RefreshCw, Loader2, Inbox, AlertTriangle, Send, Check, Clock, AlertCircle, Trash2, Eye, X } from 'lucide-react'
@@ -32,7 +32,33 @@ function formatDate(dateStr: string | null): string {
   })
 }
 
-type QueueListItem = { scheduled_at?:string|null; cancelled?:boolean; template_display_name?:string; delivery_state?:string; delivery_claimed_at?:string|null; next_attempt_at?:string|null; last_attempt_at?:string|null; brevo_message_id?:string|null } & Pick<EmailQueueItem, 'id'|'recipient_email'|'recipient_name'|'template_code'|'priority'|'status'|'attempt_count'|'created_at'|'sent_at'|'error_message'>
+function PlannedTime({ item }: { item: QueueTiming }) {
+  return (
+    <div className="tabular-nums">
+      {formatDate(item.estimated_at ?? item.scheduled_at)}
+      {item.estimated_at && (
+        <span className="block text-[11px] text-sky-300" title="Oluşturulma saatine 15 dakikalık kuyruk aralığı eklenir. Gönderim daha erken veya geç gerçekleşebilir.">
+          Tahmini
+        </span>
+      )}
+    </div>
+  )
+}
+
+function QueueStatus({ item }: { item: QueueTiming & Pick<EmailQueueItem, 'status'> & { cancelled?: boolean } }) {
+  if (item.delivery_state === 'review') {
+    return (
+      <div className="text-amber-300">
+        <span className="text-xs font-medium">İnceleme gerekli</span>
+        <p className="mt-1 text-[11px] leading-snug">Gönderim sonucu doğrulanamadı. Çift gönderimi önlemek için tekrar denenmeyecek.</p>
+      </div>
+    )
+  }
+  if (item.delivery_state === 'processing') return <span className="text-xs text-blue-300">İşleniyor</span>
+  return <StatusBadge status={item.status} cancelled={item.cancelled} />
+}
+
+type QueueListItem = QueueTiming & { cancelled?:boolean; template_display_name?:string; delivery_claimed_at?:string|null; next_attempt_at?:string|null; brevo_message_id?:string|null } & Pick<EmailQueueItem, 'id'|'recipient_email'|'recipient_name'|'template_code'|'priority'|'status'|'attempt_count'|'created_at'|'sent_at'|'error_message'>
 
 export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProps) {
   const [items, setItems] = useState<QueueListItem[]>([])
@@ -45,12 +71,11 @@ export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProp
   const [sendError, setSendError] = useState<string | null>(null)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  type QueueDetail = {
+  type QueueDetail = QueueTiming & {
     id: number
     status: EmailQueueItem['status']
     created_at: string
     sent_at: string | null
-    scheduled_at?:string|null
     cancelled?:boolean
     error_message: string | null
     recipient_email: string
@@ -262,7 +287,7 @@ export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProp
               <th className="text-left px-2 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider">Durum</th>
               <th className="text-left px-2 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider">Deneme</th>
               <th className="text-left px-2 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider">Oluşturulma</th>
-              <th className="text-left px-2 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider" title="İlk uygun gönderim zamanı; gerçek işleme saati değildir">Planlanan gönderim</th>
+              <th className="text-left px-2 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider" title="İleri tarihli gönderimlerde kayıtlı saat, diğerlerinde tahmini saat gösterilir.">Planlanan gönderim</th>
               <th className="text-left px-2 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider">Gönderim</th>
               <th className="text-left px-2 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider">İşlem</th>
             </tr>
@@ -315,7 +340,7 @@ export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProp
                   </td>
                   <td data-label="Durum" className="px-2 py-2">
                     <div>
-                      <StatusBadge status={item.status} cancelled={item.cancelled}/>
+                      <QueueStatus item={item} />
                       {item.error_message && <p className={"mt-1 text-[11px] leading-snug "+(item.cancelled?"text-gray-400":"text-red-300")}>{item.error_message}</p>}
                     </div>
                   </td>
@@ -326,15 +351,13 @@ export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProp
                       {item.attempt_count}
                       {item.last_attempt_at && <span className="block text-xs text-gray-400">{formatDate(item.last_attempt_at)}</span>}
 
-                      {item.delivery_state === 'review' && <span className="block text-amber-400 text-xs">İnceleme gerekli</span>}
-                      {item.delivery_state === 'processing' && <span className="block text-blue-400 text-xs">İşleniyor</span>}
                       {item.delivery_state === 'retry_wait' && item.attempt_count>0 && <span className="block text-gray-400 text-[11px]">Yeniden deneme: {formatDate(item.next_attempt_at ?? null)}</span>}
                     </span>
                   </td>
                   <td data-label="Oluşturulma" className="px-2 py-2 text-gray-400 text-[11px] tabular-nums">
                     {formatDate(item.created_at)}
                   </td>
-                  <td data-label="Planlanan gönderim" className="px-2 py-2 text-gray-300 text-[11px] tabular-nums">{formatDate(item.scheduled_at??null)}</td>
+                  <td data-label="Planlanan gönderim" className="px-2 py-2 text-gray-300 text-[11px] tabular-nums"><PlannedTime item={item} /></td>
                   <td data-label="Gönderim" className="px-2 py-2 text-gray-400 text-[11px] tabular-nums">{formatDate(item.sent_at)}</td>
                   <td data-label="İşlemler" className="px-2 py-2">
                     <div className="flex flex-wrap items-center gap-1">
@@ -439,11 +462,19 @@ export default function QueueTable({ refreshTrigger, onAttempt }: QueueTableProp
                 </div>
                 <div className="bg-gray-800 border border-gray-700 rounded-xl p-3">
                   <div className="text-xs text-gray-400">Oluşturulma</div>
-                  <div className="text-xs text-gray-200">{formatDate(selectedDetail.created_at)}</div><div className="mt-2 text-xs text-gray-400">Planlanan gönderim</div><div className="text-xs text-gray-200">{formatDate(selectedDetail.scheduled_at??null)}</div><div className="mt-2 text-xs text-gray-400">Gerçekleşen gönderim</div><div className="text-xs text-gray-200">{formatDate(selectedDetail.sent_at)}</div>
+                  <div className="text-xs text-gray-200">{formatDate(selectedDetail.created_at)}</div>
+                  <div className="mt-2 text-xs text-gray-400">Planlanan gönderim</div><div className="text-xs text-gray-200"><PlannedTime item={selectedDetail} /></div>
+                  <div className="mt-2 text-xs text-gray-400">Gerçekleşen gönderim</div><div className="text-xs text-gray-200">{formatDate(selectedDetail.sent_at)}</div>
                 </div>
                 <div className="bg-gray-800 border border-gray-700 rounded-xl p-3">
                   <div className="text-xs text-gray-400">Durum</div>
-                  <StatusBadge status={selectedDetail.status} cancelled={selectedDetail.cancelled}/>
+                  <QueueStatus item={selectedDetail} />
+                  {selectedDetail.last_attempt_at && (
+                    <p className="mt-2 text-xs text-gray-300">Son deneme {formatDate(selectedDetail.last_attempt_at)}</p>
+                  )}
+                  {selectedDetail.delivery_state === 'review' && (
+                    <p className="mt-1 text-xs text-gray-300">Teslim durumunu Brevo kayıtlarından kontrol edin.</p>
+                  )}
                 </div>
               </div>
 

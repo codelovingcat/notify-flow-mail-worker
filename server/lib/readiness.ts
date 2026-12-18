@@ -22,7 +22,7 @@ export function createReadinessProbe(db:SupabaseClient,timeoutMs=3500){
     try{
       // Read only; HEAD requests validate table access and required schema, even on empty tables.
       const [queue,requests,templates,logs,history,settings]=await Promise.all([
-        db.from('email_queue').select('id,delivery_claim_token,delivery_claimed_at,next_attempt_at,idempotency_key,cc_emails,dashboard_hidden_at',{head:true}).limit(1).abortSignal(controller.signal),
+        db.from('email_queue').select('id,delivery_claim_token,delivery_claimed_at,next_attempt_at,idempotency_key,cc_emails,dashboard_hidden_at,scheduled_at,cancellation_reason',{head:true}).limit(1).abortSignal(controller.signal),
         db.from('manual_mail_requests').select('operator_id,request_key,state,payload_hash,operation,progress,response,http_status,updated_at',{head:true}).limit(1).abortSignal(controller.signal),
         db.from('email_templates').select('id,template_code,is_active',{head:true}).limit(1).abortSignal(controller.signal),
         db.from('email_send_logs').select('id,queue_id,event_type,dashboard_hidden_at',{head:true}).limit(1).abortSignal(controller.signal),

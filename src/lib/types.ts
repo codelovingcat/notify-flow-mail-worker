@@ -1,5 +1,12 @@
 // TypeScript type tanımları — Mailer Dashboard
 
+export interface QueueTiming {
+  scheduled_at: string | null
+  estimated_at: string | null
+  last_attempt_at: string | null
+  delivery_state: 'sent' | 'failed' | 'review' | 'processing' | 'retry_wait' | 'pending'
+}
+
 export interface EmailQueueItem {
   id: number
   recipient_email: string
