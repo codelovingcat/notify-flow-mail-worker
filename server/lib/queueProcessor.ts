@@ -1,5 +1,6 @@
 import type { EmailQueueItem, EmailSettings, EmailTemplate, BrevoSendPayload, WorkerResult } from '../../src/lib/types'
 import { renderQueueTemplate, TemplateContractError } from './templateContract'
+import {addMailCalendarLink} from './mailCalendarLink'
 import { wrapWithEmailLayout } from '../../src/lib/templateEngine'
 import { BrevoError } from './brevo'
 import {TaskLinkPreparationError} from './taskLinkPreparationError'
@@ -52,7 +53,8 @@ export function createQueueProcessor(store: QueueStore, deliver: Deliver, checkC
       if (scoped && (cc.length || template.brevo_template_id != null)) return settle(job, 'failed', 'Direct task links require a single recipient and local template')
       const guest=job.template_code==='portal_ticket_confirmed'&&job.template_params.guest_receipt==='true'
       if(guest&&(!store.prepareGuestTicketLink||cc.length||template.brevo_template_id!=null))return settle(job,'failed','Guest ticket mail requires protected local single-recipient delivery')
-      const html = guest ? await store.prepareGuestTicketLink!(job,rendered.html) : scoped ? await store.prepareTaskLink!(job, rendered.html) : rendered.html
+      const preparedHtml = guest ? await store.prepareGuestTicketLink!(job,rendered.html) : scoped ? await store.prepareTaskLink!(job, rendered.html) : rendered.html
+      const html = template.brevo_template_id == null ? addMailCalendarLink(job.template_code,job.template_params,preparedHtml) : preparedHtml
       payload = {
         sender: { email: settings.sender_email, name: settings.sender_name },
         to: [{ email: job.recipient_email, name: job.recipient_name ?? undefined }],
