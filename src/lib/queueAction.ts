@@ -19,3 +19,8 @@ export function remainingWait(date:string|null|undefined,now=Date.now()):string 
  const days=Math.floor(minutes/1440),hours=Math.floor(minutes%1440/60),mins=minutes%60
  return [days?days+' gün':'',hours?hours+' sa':'',mins?mins+' dk':''].filter(Boolean).join(' ')
 }
+
+export function plannedTimeLabel(row:{status:string;cancelled?:boolean;estimated_at?:string|null}):string|null {
+ if(row.status!=='sent'&&row.cancelled)return 'Gönderilmeyecek'
+ return row.estimated_at?'Tahmini':null
+}
