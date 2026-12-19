@@ -13,3 +13,6 @@ test('scheduled mail cannot be manually sent before due time; unknown states fai
  assert.equal(queueAction({...row,delivery_claimed_at:'x'},now),'processing')
  assert.equal(queueAction({...row,next_attempt_at:null},now),'unavailable')
 })
+
+import {plannedTimeLabel} from '../../src/lib/queueAction'
+test('cancelled mail retains historical date without a future estimate label',()=>{assert.equal(plannedTimeLabel({status:'failed',cancelled:true,estimated_at:'2026-12-20'}),'Gönderilmeyecek');assert.equal(plannedTimeLabel({status:'failed',cancelled:true}),'Gönderilmeyecek');assert.equal(plannedTimeLabel({status:'pending',estimated_at:'2026-12-20'}),'Tahmini');assert.equal(plannedTimeLabel({status:'failed',estimated_at:'2026-12-20'}),'Tahmini');assert.notEqual(plannedTimeLabel({status:'sent',cancelled:true}),'Gönderilmeyecek')});

@@ -1,4 +1,4 @@
-import { queueAction, remainingWait } from '../lib/queueAction'
+import { queueAction, remainingWait, plannedTimeLabel } from '../lib/queueAction'
 import { staticPreviewHtml } from '../lib/previewHtml'
 import { apiFetch } from '../lib/apiFetch'
 // Mail kuyruğu tablosu — filtreleme, sayfalama, otomatik yenileme
@@ -32,13 +32,14 @@ function formatDate(dateStr: string | null): string {
   })
 }
 
-function PlannedTime({ item }: { item: QueueTiming }) {
+function PlannedTime({ item }: { item: QueueTiming & {cancelled?:boolean;status:string} }) {
+  const label=plannedTimeLabel(item);
   return (
     <div className="tabular-nums">
       {formatDate(item.estimated_at ?? item.scheduled_at)}
-      {item.estimated_at && (
-        <span className="block text-[11px] text-sky-300" title="Oluşturulma saatine 15 dakikalık kuyruk aralığı eklenir. Gönderim daha erken veya geç gerçekleşebilir.">
-          Tahmini
+      {label && (
+        <span className={'block text-[11px] '+(item.cancelled?'text-gray-400':'text-sky-300')} title="Oluşturulma saatine 15 dakikalık kuyruk aralığı eklenir. Gönderim daha erken veya geç gerçekleşebilir.">
+          {label}
         </span>
       )}
     </div>

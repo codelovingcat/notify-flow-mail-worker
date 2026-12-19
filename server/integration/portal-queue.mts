@@ -44,7 +44,8 @@ try {
   const deliveries: string[] = []
   const worker = () => createQueueWorker(async payload => {
     assert.equal(payload.to[0].email, 'admin@example.invalid')
-    assert.ok(payload.htmlContent?.includes('https://portal.example.invalid/?task='))
+    assert.match(payload.htmlContent??'',/https:\/\/ttc-task-portal\.vercel\.app\/task\/view#access=[a-f0-9]{64}/)
+    assert.ok(!payload.htmlContent?.includes('https://portal.example.invalid/?task='))
     assert.ok(payload.htmlContent?.includes('Portal integration &lt;task&gt;'))
     assert.ok(payload.htmlContent?.includes('teslim tarihiniz:'))
     assert.ok(payload.htmlContent?.includes('>Göreve git</a>'))
@@ -109,7 +110,8 @@ try {
     assert.equal(payload.to[0].email,'admin@example.invalid')
     assert.ok(payload.subject?.includes('teslim tarihi geçti'))
     assert.ok(payload.htmlContent?.includes('Overdue &lt;task&gt;'))
-    assert.ok(payload.htmlContent?.includes('https://portal.example.invalid/?task=20000000-0000-4000-8000-000000000002'))
+    assert.match(payload.htmlContent??'',/https:\/\/ttc-task-portal\.vercel\.app\/task\/view#access=[a-f0-9]{64}/)
+    assert.ok(!payload.htmlContent?.includes('https://portal.example.invalid/?task='))
     assert.ok(payload.htmlContent?.includes('>Göreve git</a>'))
     return {messageId:'fixture-overdue'}
   })
